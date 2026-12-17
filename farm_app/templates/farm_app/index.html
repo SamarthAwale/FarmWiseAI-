@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FarmWise AI | The Future of Agriculture</title>
+    
+    <!-- Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap');
+
+        :root {
+            --emerald: #10b981;
+            --emerald-glow: rgba(16, 185, 129, 0.3);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #020617;
+            color: #f8fafc;
+            overflow-x: hidden;
+            margin: 0;
+        }
+
+        /* Canvas Background */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at center, #0B141E 0%, #020617 100%);
+        }
+
+        /* Glassmorphism Navigation */
+        nav {
+            position: fixed;
+            top: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 1200px;
+            z-index: 1000;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 2rem;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .nav-link {
+            font-size: 0.75rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #94a3b8;
+            transition: all 0.3s ease;
+        }
+
+        .nav-link:hover {
+            color: var(--emerald);
+        }
+
+        /* Hero Section */
+        section {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 10%;
+            position: relative;
+        }
+
+        .hero-title {
+            font-size: clamp(3rem, 10vw, 8rem);
+            font-weight: 800;
+            line-height: 0.9;
+            letter-spacing: -0.04em;
+            margin-bottom: 2rem;
+        }
+
+        .text-gradient {
+            background: linear-gradient(to right, #fff, var(--emerald));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .portal-btn {
+            background: var(--emerald);
+            color: #020617;
+            padding: 1.5rem 3rem;
+            border-radius: 1.5rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            font-size: 0.8rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 1rem;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 10px 30px var(--emerald-glow);
+        }
+
+        .portal-btn:hover {
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 20px 40px var(--emerald-glow);
+        }
+
+        /* Content Blocks */
+        .content-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 3rem;
+            padding: 4rem;
+            max-width: 600px;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #020617; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+
+        /* HUD elements */
+        .hud-line {
+            position: absolute;
+            background: var(--emerald);
+            opacity: 0.2;
+        }
+
+        .scroll-indicator {
+            position: fixed;
+            bottom: 3rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            opacity: 0.5;
+        }
+
+        .mouse {
+            width: 24px;
+            height: 40px;
+            border: 2px solid white;
+            border-radius: 20px;
+            position: relative;
+        }
+
+        .mouse::after {
+            content: '';
+            position: absolute;
+            top: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            height: 8px;
+            background: var(--emerald);
+            border-radius: 2px;
+            animation: scroll 2s infinite;
+        }
+
+        @keyframes scroll {
+            0% { transform: translate(-50%, 0); opacity: 1; }
+            100% { transform: translate(-50%, 15px); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <nav>
+        <div class="flex items-center gap-4">
+            <div class="w-10 h-10 bg-emerald-500 rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            </div>
+            <span class="text-xl font-extrabold tracking-tighter">FarmWise <span class="text-emerald-400 font-light lowercase">ai</span></span>
+        </div>
+        <div class="hidden md:flex gap-8">
+            <a href="{% url 'dashboard' %}" class="nav-link">Geospace</a>
+            <a href="{% url 'pathologist' %}" class="nav-link">AI Pathologist</a>
+            <a href="#" class="nav-link">Neural Engine</a>
+        </div>
+        <a href="{% url 'dashboard' %}" class="px-6 py-2.5 rounded-xl border border-emerald-500/30 text-[10px] font-black tracking-widest text-emerald-400 hover:bg-emerald-500 hover:text-black transition-all">
+            LAUNCH SYSTEM
+        </a>
+    </nav>
+
+    <!-- Section 1: Hero -->
+    <section id="hero">
+        <div class="max-w-4xl">
+            <p class="text-emerald-500 font-black tracking-[0.4em] uppercase text-xs mb-6">Autonomous Agronomy v3.0</p>
+            <h1 class="hero-title">
+                Cultivate <br>
+                <span class="text-gradient">Nature's Code.</span>
+            </h1>
+            <p class="text-gray-400 text-xl md:text-2xl font-medium max-w-2xl mb-12 leading-relaxed">
+                Experience the fusion of 3D geospacial intelligence and neural crop diagnostics. 
+                Redefining precision farming for the modern era.
+            </p>
+            <div class="flex gap-6">
+                <a href="{% url 'dashboard' %}" class="portal-btn">
+                    Geospace Command
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 2: AI Pathology -->
+    <section id="pathology" class="flex justify-end items-center">
+        <div class="content-card fade-in-trigger">
+            <div class="w-16 h-16 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-3xl mb-8 border border-emerald-500/20">🔬</div>
+            <h2 class="text-4xl font-bold text-white mb-6 tracking-tight">AI Diagnostic Lab</h2>
+            <p class="text-gray-400 text-lg mb-8 leading-relaxed">
+                Our neural engine analyzes leaf biometrics in real-time. Upload images of rice, wheat, or maize to receive instant diagnostic reports and curative strategies.
+            </p>
+            <a href="{% url 'pathologist' %}" class="inline-flex items-center gap-4 text-emerald-400 font-black text-xs uppercase tracking-widest group">
+                Enter Diagnostic Bay
+                <span class="group-hover:translate-x-2 transition-transform">→</span>
+            </a>
+        </div>
+    </section>
+
+    <!-- Section 3: Precision Analytics -->
+    <section id="analytics">
+        <div class="content-card fade-in-trigger">
+            <div class="w-16 h-16 bg-blue-500/10 rounded-2xl flex items-center justify-center text-3xl mb-8 border border-blue-500/20">🛰️</div>
+            <h2 class="text-4xl font-bold text-white mb-6 tracking-tight">Geospatial Intelligence</h2>
+            <p class="text-gray-400 text-lg mb-8 leading-relaxed">
+                Monitor your fields via high-fidelity satellite mapping. Calculate nitrogen dosages, track crop growth, and manage risks with precision algorithms.
+            </p>
+            <a href="{% url 'dashboard' %}" class="inline-flex items-center gap-4 text-emerald-400 font-black text-xs uppercase tracking-widest group">
+                Launch Geospace Map
+                <span class="group-hover:translate-x-2 transition-transform">→</span>
+            </a>
+        </div>
+    </section>
+
+    <div class="scroll-indicator">
+        <span class="text-[10px] font-black uppercase tracking-widest">Scroll to Traverse</span>
+        <div class="mouse"></div>
+    </div>
+
+    <script>
+        // ── THREE.JS SCENE SETUP ───────────────────────────────────────────
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        
+        const pointLight = new THREE.PointLight(0x10b981, 2);
+        pointLight.position.set(5, 5, 5);
+        scene.add(pointLight);
+
+        // ── PROCEDURAL 3D ELEMENTS (Crops & Nature) ───────────────────────
+        
+        // 1. Particle Grass Field
+        const particlesCount = 5000;
+        const positions = new Float32Array(particlesCount * 3);
+        const colors = new Float32Array(particlesCount * 3);
+        
+        for(let i = 0; i < particlesCount * 3; i += 3) {
+            positions[i] = (Math.random() - 0.5) * 40;
+            positions[i+1] = -5 + Math.random() * 0.5;
+            positions[i+2] = (Math.random() - 0.5) * 40;
+            
+            colors[i] = 0.06; // R
+            colors[i+1] = 0.72; // G (Emerald)
+            colors[i+2] = 0.5; // B
+        }
+        
+        const particlesGeometry = new THREE.BufferGeometry();
+        particlesGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        particlesGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        
+        const particlesMaterial = new THREE.PointsMaterial({
+            size: 0.05,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.6
+        });
+        
+        const grassField = new THREE.Points(particlesGeometry, particlesMaterial);
+        scene.add(grassField);
+
+        // 2. Abstract "Rice" Crops (Moving Cuboids)
+        const cropsGroup = new THREE.Group();
+        const cropCount = 100;
+        for(let i = 0; i < cropCount; i++) {
+            const h = 0.5 + Math.random() * 1.5;
+            const geo = new THREE.BoxGeometry(0.1, h, 0.1);
+            const mat = new THREE.MeshStandardMaterial({ 
+                color: 0x10b981, 
+                transparent: true, 
+                opacity: 0.4,
+                wireframe: true 
+            });
+            const crop = new THREE.Mesh(geo, mat);
+            
+            crop.position.set(
+                (Math.random() - 0.5) * 30,
+                -5 + h/2,
+                (Math.random() - 0.5) * 30
+            );
+            cropsGroup.add(crop);
+        }
+        scene.add(cropsGroup);
+
+        // 3. Floating "Neural" Spheres
+        const sphereGeo = new THREE.IcosahedronGeometry(1, 1);
+        const sphereMat = new THREE.MeshStandardMaterial({ color: 0x10b981, wireframe: true });
+        const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+        sphere.position.set(5, 2, -10);
+        scene.add(sphere);
+
+        camera.position.z = 10;
+        camera.position.y = 2;
+
+        // ── SCROLL ANIMATIONS (GSAP) ──────────────────────────────────────
+        gsap.registerPlugin(ScrollTrigger);
+
+        // Camera movement on scroll
+        gsap.to(camera.position, {
+            z: 5,
+            y: 0,
+            x: 2,
+            scrollTrigger: {
+                trigger: "#pathology",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: 1
+            }
+        });
+
+        gsap.to(camera.rotation, {
+            y: Math.PI * 0.2,
+            scrollTrigger: {
+                trigger: "#pathology",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: 1
+            }
+        });
+
+        gsap.to(cropsGroup.rotation, {
+            y: Math.PI,
+            scrollTrigger: {
+                trigger: "body",
+                start: "top top",
+                end: "bottom bottom",
+                scrub: 2
+            }
+        });
+
+        // Sphere animation
+        gsap.to(sphere.position, {
+            x: -10,
+            y: 5,
+            z: -5,
+            scrollTrigger: {
+                trigger: "#analytics",
+                start: "top bottom",
+                scrub: 1
+            }
+        });
+
+        // Text reveal animations
+        document.querySelectorAll('.fade-in-trigger').forEach(el => {
+            gsap.from(el, {
+                y: 100,
+                opacity: 0,
+                duration: 1.5,
+                ease: "power4.out",
+                scrollTrigger: {
+                    trigger: el,
+                    start: "top 80%"
+                }
+            });
+        });
+
+        // ── ANIMATION LOOP ───────────────────────────────────────────────
+        const animate = () => {
+            requestAnimationFrame(animate);
+            
+            const time = Date.now() * 0.001;
+            
+            // Subtle movement
+            sphere.rotation.y += 0.01;
+            sphere.rotation.x += 0.005;
+            
+            // Swaying crops
+            cropsGroup.children.forEach((crop, i) => {
+                crop.rotation.z = Math.sin(time + i) * 0.1;
+            });
+            
+            grassField.rotation.y += 0.001;
+
+            renderer.render(scene, camera);
+        };
+
+        animate();
+
+        // ── RESIZE HANDLER ──────────────────────────────────────────────
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ── MOUSE PARALLAX ─────────────────────────────────────────────
+        window.addEventListener('mousemove', (e) => {
+            const x = (e.clientX / window.innerWidth - 0.5) * 2;
+            const y = (e.clientY / window.innerHeight - 0.5) * 2;
+            
+            gsap.to(camera.position, {
+                x: camera.position.x + x * 0.5,
+                y: camera.position.y - y * 0.5,
+                duration: 1
+            });
+        });
+
+    </script>
+</body>
+</html>

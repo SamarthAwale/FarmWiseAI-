@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FarmWise AI | Command Center</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"/>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.0/vanilla-tilt.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        
+        :root {
+            --emerald-glow: 0 0 20px rgba(16, 185, 129, 0.4);
+            --emerald: #10b981;
+        }
+
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #F3F4F6; margin: 0; }
+        #map { height: 100%; width: 100%; z-index: 1; border-radius: 2.5rem; }
+        .glass-panel { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.3); }
+        .sidebar-gradient { background: linear-gradient(180deg, #0B141E 0%, #060B11 100%); }
+        .farm-card-active { background: rgba(16, 185, 129, 0.15) !important; border-color: #10b981 !important; box-shadow: var(--emerald-glow); }
+        .lang-btn.active { background: var(--emerald); color: white; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2); }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+        .leaflet-container { background: #f3f4f6 !important; }
+    </style>
+</head>
+<body class="bg-[#F3F4F6] flex h-screen overflow-hidden">
+
+    <aside class="w-80 sidebar-gradient text-white flex flex-col shadow-2xl z-50">
+        <div class="p-8">
+            <div class="flex items-center gap-3 mb-10">
+                <div class="bg-emerald-500 p-2.5 rounded-2xl shadow-lg shadow-emerald-500/30">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-extrabold tracking-tight">FarmWise</h1>
+                    <p class="text-[10px] text-emerald-400 font-bold uppercase tracking-[0.2em]">Precision Engine</p>
+                </div>
+            </div>
+            <button id="draw-btn" class="w-full bg-emerald-500 hover:bg-emerald-400 transition-all transform hover:-translate-y-1 p-4 rounded-2xl font-bold flex items-center justify-center gap-3 shadow-xl shadow-emerald-500/20">
+                <span class="text-xl">+</span> <span data-i18n="btn_register">REGISTER NEW PLOT</span>
+            </button>
+        </div>
+
+        <div class="flex-1 px-6 overflow-y-auto space-y-6">
+            <div>
+                <p class="text-[10px] text-gray-500 uppercase font-black tracking-widest mb-4 px-2" data-i18n="sidebar_title">Your Geospace Network</p>
+                <div id="plot-list" class="space-y-3">
+                    {% for plot in plots %}
+                    <div id="farm-card-{{ plot.id }}" 
+                         class="farm-card bg-white/5 p-4 rounded-2xl border border-white/5 flex justify-between items-center group cursor-pointer hover:bg-white/10 transition-all">
+                        <div class="flex items-center gap-4 flex-1" onclick="focusFarm('{{ plot.boundary_geojson|escapejs }}', '{{ plot.name }}', '{{ plot.crop_type }}', this)">
+                            <div class="h-10 w-10 rounded-xl bg-white/5 flex items-center justify-center text-lg">
+                                {% if plot.crop_type == 'Wheat' %}🌾{% elif plot.crop_type == 'Rice' %}🍚{% else %}🌿{% endif %}
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-gray-100">{{ plot.name }}</p>
+                                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">{{ plot.crop_type }}</p>
+                            </div>
+                        </div>
+                        <button onclick="deleteFarm(event, {{ plot.id }})" class="p-2 opacity-0 group-hover:opacity-100 hover:bg-red-500/20 hover:text-red-500 rounded-lg transition-all text-gray-500">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2M10 11v6M14 11v6"/></svg>
+                        </button>
+                    </div>
+                    {% empty %}
+                    <div class="text-center py-10 opacity-40"><p class="text-xs italic">No plots detected.</p></div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col relative p-6 space-y-6 overflow-hidden">
+        <header class="h-20 glass-panel rounded-[2rem] px-10 flex items-center justify-between shadow-sm border border-white/50">
+            <div class="flex items-center gap-4">
+                <div class="flex gap-1 bg-white/50 p-1 rounded-xl border border-gray-200">
+                    <button onclick="setLang('en')" id="lang-en" class="lang-btn active text-[10px] font-black px-4 py-2 rounded-lg transition-all">EN</button>
+                    <button onclick="setLang('hi')" id="lang-hi" class="lang-btn text-[10px] font-black px-4 py-2 rounded-lg transition-all text-gray-400">HI</button>
+                    <button onclick="setLang('mr')" id="lang-mr" class="lang-btn text-[10px] font-black px-4 py-2 rounded-lg transition-all text-gray-400">MR</button>
+                    <button onclick="setLang('kn')" id="lang-kn" class="lang-btn text-[10px] font-black px-4 py-2 rounded-lg transition-all text-gray-400">KN</button>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <!-- AI Assistant Toggle Button -->
+                <button onclick="toggleAI()" id="ai-btn" class="flex items-center gap-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-4 py-2 rounded-xl transition-all group">
+                    <div class="w-6 h-6 rounded-lg bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-110 transition-transform">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                    </div>
+                    <div class="text-left leading-tight">
+                        <p class="text-[9px] font-black text-emerald-800 uppercase tracking-tight" id="ai-btn-text">Activate AI</p>
+                        <p class="text-[7px] text-emerald-600/60 font-bold uppercase" id="ai-btn-subtext">Voice Ready</p>
+                    </div>
+                </button>
+
+                <a href="/pathologist/" class="bg-emerald-500 hover:bg-emerald-400 text-white px-6 py-2.5 rounded-xl text-[10px] font-black tracking-widest uppercase transition-all shadow-lg shadow-emerald-500/20">SCAN CROP</a>
+                <div class="bg-emerald-50 px-4 py-2 rounded-full border border-emerald-100 flex items-center gap-2">
+                    <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span class="text-[10px] font-black text-emerald-700 uppercase">Signal: High</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex-1 grid grid-cols-12 gap-6 min-h-0">
+            <div class="col-span-8 flex flex-col min-h-0">
+                <div class="flex-1 bg-white rounded-[3rem] shadow-xl shadow-gray-200/50 border border-white overflow-hidden relative p-4">
+                    <div id="map"></div>
+                </div>
+            </div>
+            <div class="col-span-4 flex flex-col gap-6 min-h-0 overflow-y-auto pr-2">
+                <div class="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-xl shadow-gray-200/40 tilt-card" data-tilt data-tilt-max="5">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-[10px] font-black text-gray-400 uppercase tracking-widest" data-i18n="analytics_title">Environment Analytics</h3>
+                        <span id="farm-tag" class="hidden bg-emerald-50 text-emerald-600 text-[9px] px-3 py-1 rounded-full font-bold">READY</span>
+                    </div>
+                    <div id="suitability-empty" class="flex flex-col items-center justify-center py-10 text-center">
+                        <div class="bg-gray-50 h-16 w-16 rounded-3xl flex items-center justify-center text-2xl mb-4 grayscale">🌍</div>
+                        <p class="text-[11px] text-gray-400 font-bold px-10 leading-relaxed uppercase tracking-tighter" data-i18n="empty_analytics">Initialize geospace sync by selecting a plot</p>
+                    </div>
+                    <div id="suitability-data" class="hidden space-y-4">
+                        <h4 id="active-farm-name" class="text-xl font-bold text-gray-900">--</h4>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="bg-gray-50 p-4 rounded-2xl">
+                                <p class="text-[9px] text-gray-400 font-black uppercase" data-i18n="soil_health">Soil Health</p>
+                                <p id="soil-health-val" class="text-sm font-bold text-emerald-600">Optimal</p>
+                            </div>
+                            <div class="bg-gray-50 p-4 rounded-2xl">
+                                <p class="text-[9px] text-gray-400 font-black uppercase" data-i18n="weather_risk">Weather Risk</p>
+                                <p id="weather-risk-val" class="text-sm font-bold text-orange-500">Moderate</p>
+                            </div>
+                        </div>
+                        <button onclick="analyzeLeaf()" id="analyze-btn" class="w-full mt-4 bg-emerald-500 hover:bg-emerald-400 text-white p-4 rounded-2xl font-black text-[10px] tracking-widest uppercase transition-all shadow-lg shadow-emerald-500/20"><span data-i18n="btn_analyze">Run Suitability Analysis</span></button>
+                    </div>
+                </div>
+                <div class="bg-[#0B141E] p-8 rounded-[2.5rem] text-white shadow-2xl shadow-emerald-950/40 relative overflow-hidden flex-1 tilt-card" data-tilt data-tilt-max="5">
+                    <div class="relative z-10">
+                        <h3 class="text-[10px] font-black text-emerald-500 uppercase tracking-[0.2em] mb-8" data-i18n="engine_title">AI Dosage Engine</h3>
+                        <div class="flex items-baseline gap-2 mb-2"><span id="dosage-val" class="text-7xl font-extrabold tracking-tighter">--</span><span class="text-emerald-500 font-black text-xs uppercase italic">kg/ha</span></div>
+                        <div class="w-full bg-white/5 h-2 rounded-full mt-8 overflow-hidden"><div id="dosage-bar" class="bg-emerald-500 h-full w-0 transition-all duration-1000"></div></div>
+                        <p id="dosage-label" class="mt-4 text-[10px] text-gray-500 font-bold uppercase tracking-widest italic" data-i18n="engine_waiting">Calculating prescription...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="farmModal" class="fixed inset-0 bg-[#0B141E]/90 backdrop-blur-md hidden z-[1000] flex items-center justify-center transition-all">
+        <div class="bg-white rounded-[3rem] p-12 w-[500px] shadow-2xl border border-white/20">
+            <div class="flex items-center gap-5 mb-10">
+                <div class="bg-emerald-100 text-emerald-600 h-14 w-14 rounded-2xl flex items-center justify-center text-2xl shadow-inner">📍</div>
+                <div><h3 class="text-2xl font-black text-gray-900 tracking-tighter" data-i18n="modal_title">Spatial Registry</h3><p class="text-xs text-gray-400 font-bold uppercase tracking-wider" data-i18n="modal_subtitle">Syncing plot to neural network</p></div>
+            </div>
+            <div class="space-y-8">
+                <div class="group"><label class="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 mb-3 block" data-i18n="label_alias">Plot Alias</label><input type="text" id="modalFarmName" class="w-full bg-gray-50 border-2 border-gray-100 focus:border-emerald-500 focus:bg-white outline-none p-5 rounded-2xl text-sm font-bold transition-all" placeholder="e.g. Sector-7 Alpha"></div>
+                <div class="group"><label class="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1 mb-3 block" data-i18n="label_crop">Primary Bio-Culture</label><select id="modalCropType" class="w-full bg-gray-50 border-2 border-gray-100 focus:border-emerald-500 focus:bg-white outline-none p-5 rounded-2xl text-sm font-bold transition-all appearance-none cursor-pointer"><option value="Wheat">🌾 Winter Wheat</option><option value="Rice">🍚 Highland Rice</option><option value="Maize">🌽 Sweet Maize</option><option value="Cotton">☁️ Raw Cotton</option></select></div>
+            </div>
+            <div class="flex gap-4 mt-12"><button onclick="closeModal()" class="flex-1 py-5 text-[11px] font-black text-gray-400 hover:bg-gray-50 rounded-2xl transition-all" data-i18n="btn_discard">DISCARD</button><button onclick="submitFarm()" class="flex-[2] py-5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-[11px] font-black shadow-lg shadow-emerald-500/30 transition-all uppercase tracking-widest" data-i18n="btn_authorize">Authorize & Save</button></div>
+        </div>
+    </div>
+
+    <div id="reportModal" class="fixed inset-0 bg-[#0B141E]/90 backdrop-blur-md hidden z-[1000] flex items-center justify-center transition-all">
+        <div class="bg-white rounded-[3rem] p-12 w-[600px] max-h-[90vh] overflow-y-auto shadow-2xl border border-white/20 relative" id="pdfReport">
+            <div class="flex items-center justify-between mb-10">
+                <div class="flex items-center gap-5">
+                    <div class="bg-emerald-100 text-emerald-600 h-14 w-14 rounded-2xl flex items-center justify-center text-2xl shadow-inner">📊</div>
+                    <div>
+                        <h3 class="text-2xl font-black text-gray-900 tracking-tighter" data-i18n="report_title">Suitability Report</h3>
+                        <p class="text-xs text-gray-400 font-bold uppercase tracking-wider" id="reportFarmName">Farm Name</p>
+                    </div>
+                </div>
+                <button onclick="downloadPDF()" class="p-3 bg-gray-50 hover:bg-gray-100 rounded-xl transition-all text-gray-500" title="Download PDF">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v4m4-5l5 5 5-5m-5 5V3"/></svg>
+                </button>
+            </div>
+            
+            <div id="reportContent" class="space-y-6">
+                <!-- Detailed report content injected here -->
+            </div>
+
+            <div class="flex mt-12 gap-4">
+                <button onclick="closeReportModal()" class="w-full py-5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl text-[11px] font-black transition-all uppercase tracking-widest">Close</button>
+                <button onclick="closeReportModal()" class="w-full py-5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl text-[11px] font-black shadow-lg shadow-emerald-500/30 transition-all uppercase tracking-widest" data-i18n="btn_acknowledge">Acknowledge</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <script>
+        const LANG = {
+            en: {
+                btn_register: "REGISTER NEW PLOT", sidebar_title: "Your Geospace Network", analytics_title: "Environment Analytics", empty_analytics: "Initialize geospace sync by selecting a plot",
+                soil_health: "Soil Health", weather_risk: "Weather Risk", btn_analyze: "Run Suitability Analysis", engine_title: "AI Dosage Engine", engine_waiting: "Calculating prescription...",
+                modal_title: "Spatial Registry", modal_subtitle: "Syncing plot to neural network", label_alias: "Plot Alias", label_crop: "Primary Bio-Culture", btn_discard: "DISCARD", btn_authorize: "Authorize & Save", report_title: "Suitability Report", btn_acknowledge: "Acknowledge",
+                voice_welcome: "Welcome to the FarmWise Command Center. I am your female AI assistant. Please select a plot from the sidebar to begin analysis.",
+                voice_plot_selected: (name) => `Plot ${name} selected. Bio-culture detected. Environment analytics updated.`,
+                voice_draw_start: "Please draw the boundary of your new plot on the map to begin registration.",
+                voice_analysis_complete: (name) => `Analysis complete. Suitability report for ${name} is ready for review.`
+            },
+            hi: {
+                btn_register: "नया प्लॉट पंजीकृत करें", sidebar_title: "आपका जियोस्पेस नेटवर्क", analytics_title: "पर्यावरण विश्लेषण", empty_analytics: "प्लॉट चुनकर जियोस्पेस सिंक शुरू करें",
+                soil_health: "मिट्टी का स्वास्थ्य", weather_risk: "मौसम का जोखिम", btn_analyze: "उपयुक्तता विश्लेषण चलाएँ", engine_title: "एआई खुराक इंजन", engine_waiting: "नुस्खे की गणना हो रही है...",
+                modal_title: "स्थानिक रजिस्ट्री", modal_subtitle: "प्लॉट को न्यूरल नेटवर्क से सिंक किया जा रहा है", label_alias: "प्लॉट का नाम", label_crop: "प्राथमिक जैव-संस्कृति", btn_discard: "रद्द करें", btn_authorize: "अधिकृत और सहेजें", report_title: "उपयुक्तता रिपोर्ट", btn_acknowledge: "स्वीकार करें",
+                voice_welcome: "फार्मवाइज कमांड सेंटर में आपका स्वागत है। मैं आपकी एआई सहायक हूँ। जियोस्पेस विश्लेषण शुरू करने के लिए साइडबार से एक प्लॉट चुनें।",
+                voice_plot_selected: (name) => `प्लॉट ${name} चुना गया। जैव-संस्कृति का पता चला। पर्यावरण विश्लेषण अपडेट किया गया।`,
+                voice_draw_start: "पंजीकरण शुरू करने के लिए कृपया मानचित्र पर अपने नए प्लॉट की सीमा खींचें।",
+                voice_analysis_complete: (name) => `विश्लेषण पूरा हुआ। ${name} के लिए उपयुक्तता रिपोर्ट समीक्षा के लिए तैयार है।`
+            },
+            mr: {
+                btn_register: "नवीन प्लॉट नोंदणी करा", sidebar_title: "तुमचे जिओस्पेस नेटवर्क", analytics_title: "पर्यावरण विश्लेषण", empty_analytics: "प्लॉट निवडून जिओಸ್ಪೇಸ್ ಸಿಂಕ್ ಶುರು ಕರಾ",
+                soil_health: "मातीचे आरोग्य", weather_risk: "हवामान जोखीम", btn_analyze: "योग्यतेचे विश्लेषण करा", engine_title: "एआय डोस इंजिन", engine_waiting: "गणना सुरू आहे...",
+                modal_title: "स्थानिक नोंदणी", modal_subtitle: "प्लॉट न्यूरल नेटवर्कशी सिंक होत आहे", label_alias: "प्लॉटचे नाव", label_crop: "प्राथमिक जैव-संस्कृती", btn_discard: "रद्द करा", btn_authorize: "अधिकृत करा आणि जतन करा", report_title: "योग्यता अहवाल", btn_acknowledge: "ठीक आहे",
+                voice_welcome: "फार्मवाइझ कमांड सेंटरमध्ये आपले स्वागत आहे. मी तुमची एआय सहाय्यक आहे. विश्लेषण सुरू करण्यासाठी साइडबारमधून प्लॉट निवडा.",
+                voice_plot_selected: (name) => `प्लॉट ${name} निवडला आहे. जैव-संस्कृती आढळली. पर्यावरण विश्लेषण अपडेट केले.`,
+                voice_draw_start: "नोंದಣಿ ಕರನ್ಯಾಸಾಠಿ ಕೃಪಯಾ ನಕಾಶಾವರ ತುಮಚ್ಯಾ ನವೀನ ಪ್ಲಾಟಚಿ ಸೀಮಾ ಆಖಾ.",
+                voice_analysis_complete: (name) => `विश्लेषण पूर्ण झाले. ${name} साठी योग्यता अहवाल पुनरावलोकनासाठी तयार आहे.`
+            },
+            kn: {
+                btn_register: "ಹೊಸ ಪ್ಲಾಟ್ ನೋಂದಾಯಿಸಿ", sidebar_title: "ನಿಮ್ಮ ಜಿಯೋಸ್ಪೇಸ್ ನೆಟ್‌ವರ್ಕ್", analytics_title: "ಪರಿಸರ ವಿಶ್ಲೇಷಣೆ", empty_analytics: "ಪ್ಲಾಟ್ ಆಯ್ಕೆ ಮಾಡುವ ಮೂಲಕ ಜಿಯೋಸ್ಪೇಸ್ ಸಿಂಕ್ ಪ್ರಾರಂಭಿಸಿ",
+                soil_health: "ಮಣ್ಣಿನ ಆರೋಗ್ಯ", weather_risk: "ಹವಾಮಾನ ಅಪಾಯ", btn_analyze: "ಸೂಕ್ತತೆಯ ವಿಶ್ಲೇಷಣೆ ನಡೆಸಿ", engine_title: "AI ಡೋಸೇಜ್ ಇಂಜಿನ್", engine_waiting: "ಲೆಕ್ಕಾಚಾರ ಮಾಡಲಾಗುತ್ತಿದೆ...",
+                modal_title: "ಸ್ಥಳೀಯ ನೋಂದಣಿ", modal_subtitle: "ಪ್ಲಾಟ್ ಅನ್ನು ನ್ಯೂರಲ್ ನೆಟ್‌ವರ್ಕ್‌ಗೆ ಸಿಂಕ್ ಮಾಡಲಾಗುತ್ತಿದೆ", label_alias: "ಪ್ಲಾಟ್ ಹೆಸರು", label_crop: "ಪ್ರಾಥಮಿಕ ಬೆಳೆ", btn_discard: "ರದ್ದುಮಾಡಿ", btn_authorize: "ದೃಢೀಕರಿಸಿ ಮತ್ತು ಉಳಿಸಿ", report_title: "ಸೂಕ್ತತೆಯ ವರದಿ", btn_acknowledge: "ಒಪ್ಪಿಕೊಳ್ಳಿ",
+                voice_welcome: "ಫಾರ್ಮ್‌ವೈಸ್ ಕಮಾಂಡ್ ಸೆಂಟರ್‌ಗೆ ಸುಸ್ವಾಗತ. ನಾನು ನಿಮ್ಮ ಎಐ ಸಹಾಯಕಿ. ವಿಶ್ಲೇಷಣೆ ಪ್ರಾರಂಭಿಸಲು ಸೈಡ್‌ಬಾರ್‌ನಿಂದ ಪ್ಲಾಟ್ ಆಯ್ಕೆಮಾಡಿ.",
+                voice_plot_selected: (name) => `ಪ್ಲಾಟ್ ${name} ಆಯ್ಕೆ ಮಾಡಲಾಗಿದೆ. ಬೆಳೆ ಪತ್ತೆಯಾಗಿದೆ. ಪರಿಸರ ವಿಶ್ಲೇಷಣೆ ನವೀಕರಿಸಲಾಗಿದೆ.`,
+                voice_draw_start: "ನೋಂದಣಿ ಪ್ರಾರಂಭಿಸಲು ದಯವಿಟ್ಟು ನಕ್ಷೆಯಲ್ಲಿ ನಿಮ್ಮ ಹೊಸ ಪ್ಲಾಟ್‌ನ ಗಡಿಯನ್ನು ಎಳೆಯಿರಿ.",
+                voice_analysis_complete: (name) => `ವಿಶ್ಲೇಷಣೆ ಪೂರ್ಣಗೊಂಡಿದೆ. ${name} ಗಾಗಿ ಸೂಕ್ತತೆಯ ವರದಿ ಸಿದ್ಧವಾಗಿದೆ.`
+            }
+        };
+
+        var map = L.map('map', { zoomControl: false, attributionControl: false }).setView([15.8497, 74.4977], 14);
+        L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 20, subdomains:['mt0','mt1','mt2','mt3'] }).addTo(map);
+
+        var activeBoundaryLayer = null, currentGeoJSON = null, drawnItems = new L.FeatureGroup(), currentCropType = null, currentFarmName = null, currentLang = 'en', isVoiceEnabled = false;
+
+        function toggleAI() {
+            const btn = document.getElementById('ai-btn');
+            const btnText = document.getElementById('ai-btn-text');
+            const btnSub = document.getElementById('ai-btn-subtext');
+            
+            if (!isVoiceEnabled) {
+                isVoiceEnabled = true;
+                btn.classList.remove('bg-emerald-50', 'border-emerald-200');
+                btn.classList.add('bg-emerald-500', 'border-emerald-500');
+                btnText.innerText = "AI Active";
+                btnText.classList.replace('text-emerald-800', 'text-white');
+                btnSub.innerText = "Guidance ON";
+                btnSub.classList.replace('text-emerald-600/60', 'text-emerald-100');
+                speak(LANG[currentLang].voice_welcome);
+            } else {
+                isVoiceEnabled = false;
+                window.speechSynthesis.cancel();
+                btn.classList.remove('bg-emerald-500', 'border-emerald-500');
+                btn.classList.add('bg-emerald-50', 'border-emerald-200');
+                btnText.innerText = "Activate AI";
+                btnText.classList.replace('text-white', 'text-emerald-800');
+                btnSub.innerText = "Voice Ready";
+                btnSub.classList.replace('text-emerald-100', 'text-emerald-600/60');
+            }
+        }
+        map.addLayer(drawnItems);
+
+        function setLang(lang) {
+            currentLang = lang;
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('lang-' + lang).classList.add('active');
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (LANG[lang][key]) el.innerText = LANG[lang][key];
+            });
+            speak(LANG[lang].voice_welcome);
+        }
+
+        function speak(text) {
+            if (!isVoiceEnabled || !window.speechSynthesis) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            const langMap = { 'en': 'en-US', 'hi': 'hi-IN', 'mr': 'hi-IN', 'kn': 'kn-IN' };
+            utterance.lang = langMap[currentLang] || 'en-US';
+            const voices = window.speechSynthesis.getVoices();
+            let selectedVoice = voices.find(v => v.lang.startsWith(utterance.lang.split('-')[0]) && (v.name.toLowerCase().includes('female') || v.name.toLowerCase().includes('google') || v.name.toLowerCase().includes('sangeeta') || v.name.toLowerCase().includes('zira')));
+            if (!selectedVoice) selectedVoice = voices.find(v => v.lang.startsWith(utterance.lang.split('-')[0]));
+            utterance.voice = selectedVoice || voices[0];
+            utterance.rate = 0.85;
+            utterance.pitch = 1.1;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function focusFarm(geoJsonStr, name, crop, element) {
+            currentCropType = crop; currentFarmName = name; const geojson = JSON.parse(geoJsonStr);
+            document.querySelectorAll('.farm-card').forEach(el => el.classList.remove('farm-card-active'));
+            element.classList.add('farm-card-active');
+            if (activeBoundaryLayer) map.removeLayer(activeBoundaryLayer);
+            activeBoundaryLayer = L.geoJSON(geojson, { style: { color: '#10b981', weight: 5, fillOpacity: 0.3, dashArray: '10, 10' } }).addTo(map);
+            map.fitBounds(activeBoundaryLayer.getBounds(), { padding: [100, 100], duration: 1.5 });
+            document.getElementById('suitability-empty').classList.add('hidden'); document.getElementById('suitability-data').classList.remove('hidden');
+            document.getElementById('farm-tag').classList.remove('hidden'); document.getElementById('active-farm-name').innerText = name;
+            speak(LANG[currentLang].voice_plot_selected(name));
+            
+            // Dynamic dosage calculation
+            const dosage = (crop === 'Wheat') ? '142' : (crop === 'Rice') ? '188' : '110';
+            document.getElementById('dosage-val').innerText = dosage; document.getElementById('dosage-bar').style.width = (dosage / 2) + '%';
+            document.getElementById('dosage-label').innerText = `Recommended for ${name}`;
+
+            // Dynamic Environmental Data Simulation
+            const healthOptions = ['Optimal', 'Good', 'Stressed', 'Vulnerable'];
+            const healthColors = ['text-emerald-600', 'text-blue-500', 'text-amber-500', 'text-rose-500'];
+            const riskOptions = ['Minimal', 'Moderate', 'Elevated', 'High'];
+            const riskColors = ['text-emerald-600', 'text-amber-500', 'text-orange-500', 'text-rose-600'];
+
+            // Deterministic hash based on name
+            const hash = name.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+            const hIdx = hash % healthOptions.length;
+            const rIdx = (hash * 3) % riskOptions.length;
+
+            const hEl = document.getElementById('soil-health-val');
+            hEl.innerText = healthOptions[hIdx];
+            hEl.className = `text-sm font-bold ${healthColors[hIdx]}`;
+
+            const rEl = document.getElementById('weather-risk-val');
+            rEl.innerText = riskOptions[rIdx];
+            rEl.className = `text-sm font-bold ${riskColors[rIdx]}`;
+        }
+
+        async function analyzeLeaf() {
+            const btn = document.getElementById('analyze-btn'); 
+            btn.innerText = "RUNNING NEURAL ANALYSIS..."; 
+            btn.classList.add('animate-pulse');
+            
+            // Artificial delay to simulate complex AI analysis
+            setTimeout(() => {
+                btn.innerText = "Run Suitability Analysis"; 
+                btn.classList.remove('animate-pulse');
+                
+                document.getElementById('reportFarmName').innerText = currentFarmName + " - " + currentCropType;
+                
+                // Deterministic seed based on name for consistent report data
+                const seed = currentFarmName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+                const getVal = (offset, min, max) => min + ((seed * offset) % (max - min));
+                
+                // Generate detailed report HTML
+                const reportHTML = `
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-emerald-50 p-6 rounded-3xl border border-emerald-100">
+                            <p class="text-[10px] font-black text-emerald-600 uppercase mb-2">Soil Vitality</p>
+                            <div class="flex items-baseline gap-1">
+                                <span class="text-3xl font-black text-emerald-900">${getVal(7, 85, 98)}</span>
+                                <span class="text-[10px] font-bold text-emerald-600">/100</span>
+                            </div>
+                            <p class="text-[9px] text-emerald-700/60 font-bold mt-2 uppercase">Excellent Nutrient Density</p>
+                        </div>
+                        <div class="bg-blue-50 p-6 rounded-3xl border border-blue-100">
+                            <p class="text-[10px] font-black text-blue-600 uppercase mb-2">Hydration Status</p>
+                            <div class="flex items-baseline gap-1">
+                                <span class="text-3xl font-black text-blue-900">${getVal(13, 60, 85)}</span>
+                                <span class="text-[10px] font-bold text-blue-600">%</span>
+                            </div>
+                            <p class="text-[9px] text-blue-700/60 font-bold mt-2 uppercase">Optimal Moisture Level</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h4 class="text-[11px] font-black text-gray-400 uppercase tracking-widest">Nutrient Breakdown</h4>
+                        <div class="space-y-3">
+                            ${[
+                                {n: 'Nitrogen', o: 5}, 
+                                {n: 'Phosphorus', o: 11}, 
+                                {n: 'Potassium', o: 17}
+                            ].map(item => {
+                                const percent = getVal(item.o, 65, 95);
+                                const amount = getVal(item.o * 2, 70, 95);
+                                return `
+                                <div class="flex items-center gap-4">
+                                    <span class="w-20 text-[10px] font-bold text-gray-500 uppercase">${item.n}</span>
+                                    <div class="flex-1 bg-gray-100 h-2 rounded-full overflow-hidden">
+                                        <div class="bg-emerald-500 h-full" style="width: ${percent}%"></div>
+                                    </div>
+                                    <span class="text-[10px] font-black text-gray-900">${amount}mg/kg</span>
+                                </div>
+                            `}).join('')}
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-900 p-8 rounded-[2rem] text-white">
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                            <p class="text-[10px] font-black text-emerald-400 uppercase tracking-widest">AI Recommendation</p>
+                        </div>
+                        <p class="text-sm leading-relaxed text-gray-300 font-medium italic">
+                            "The soil composition is highly compatible with ${currentCropType}. We recommend a nitrogen boost in 12 days to maximize yield. Weather conditions for the next 72 hours are stable for irrigation."
+                        </p>
+                    </div>
+
+                    <div class="border-t border-gray-100 pt-6">
+                        <p class="text-[9px] text-gray-400 font-bold uppercase tracking-widest text-center">Diagnostic ID: FW-${Math.floor(Math.random()*90000)+10000}</p>
+                    </div>
+                `;
+                
+                document.getElementById('reportContent').innerHTML = reportHTML;
+                document.getElementById('reportModal').classList.remove('hidden');
+                speak(LANG[currentLang].voice_analysis_complete(currentFarmName));
+            }, 2000);
+        }
+
+        function downloadPDF() {
+            const element = document.getElementById('pdfReport');
+            const opt = {
+                margin:       10,
+                filename:     `FarmWise_Report_${currentFarmName}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            
+            // Temporarily hide the close/acknowledge buttons for the PDF
+            const buttons = element.querySelector('.flex.mt-12');
+            const downloadBtn = element.querySelector('button[onclick="downloadPDF()"]');
+            buttons.style.display = 'none';
+            downloadBtn.style.display = 'none';
+
+            html2pdf().set(opt).from(element).save().then(() => {
+                buttons.style.display = 'flex';
+                downloadBtn.style.display = 'block';
+            });
+        }
+
+        function closeReportModal() { document.getElementById('reportModal').classList.add('hidden'); }
+        var drawControl = new L.Control.Draw({ draw: { polygon: { shapeOptions: { color: '#10b981' } }, polyline: false, circle: false, marker: false, circlemarker: false, rectangle: false } });
+        document.getElementById('draw-btn').onclick = () => { speak(LANG[currentLang].voice_draw_start); new L.Draw.Polygon(map, drawControl.options.draw.polygon).enable(); };
+        map.on(L.Draw.Event.CREATED, (e) => { currentGeoJSON = e.layer.toGeoJSON(); document.getElementById('farmModal').classList.remove('hidden'); });
+        function closeModal() { document.getElementById('farmModal').classList.add('hidden'); currentGeoJSON = null; }
+        function submitFarm() { const name = document.getElementById('modalFarmName').value, crop = document.getElementById('modalCropType').value; if(!name) return alert("Missing plot name"); fetch('/save-plot/', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' }, body: JSON.stringify({ name, crop, geojson: currentGeoJSON }) }).then(res => res.json()).then(data => location.reload()); }
+        function deleteFarm(event, plotId) { event.stopPropagation(); if (!confirm("Are you sure?")) return; fetch(`/delete-plot/${plotId}/`, { method: 'DELETE', headers: { 'X-CSRFToken': '{{ csrf_token }}' } }).then(res => res.json()).then(data => { if(data.status==='success') location.reload(); }); }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            gsap.from("aside", { x: -100, opacity: 0, duration: 1.2, ease: "power4.out" });
+            gsap.from("header", { y: -50, opacity: 0, duration: 1, delay: 0.3 });
+            VanillaTilt.init(document.querySelectorAll(".tilt-card"), { max: 5, speed: 400, glare: true, "max-glare": 0.2 });
+            
+            // Voice init - removed auto-trigger on interaction
+            window.speechSynthesis.onvoiceschanged = () => {
+                window.speechSynthesis.getVoices();
+            };
+        });
+    </script>
+</body>
+</html>

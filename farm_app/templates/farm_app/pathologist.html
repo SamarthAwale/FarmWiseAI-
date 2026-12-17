@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FarmWise AI | Crop Health Scanner</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.0/vanilla-tilt.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --emerald: #10b981;
+            --emerald-dark: #059669;
+            --bg: #0B141E;
+            --surface: rgba(255, 255, 255, 0.05);
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: var(--bg);
+            color: #f1f5f9;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        .glass {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(12px);
+            border-radius: 2rem;
+        }
+
+        #drop-zone {
+            border: 2px dashed rgba(16, 185, 129, 0.2);
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        #drop-zone:hover {
+            border-color: var(--emerald);
+            background: rgba(16, 185, 129, 0.05);
+        }
+
+        .scanner-line {
+            height: 4px;
+            background: linear-gradient(to right, transparent, var(--emerald), transparent);
+            box-shadow: 0 0 20px var(--emerald);
+            position: absolute;
+            width: 100%;
+            z-index: 20;
+            animation: scan 2.5s ease-in-out infinite;
+        }
+        @keyframes scan {
+            0% { top: 0%; opacity: 0; }
+            50% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .progress-animate {
+            animation: progress 2.5s ease forwards;
+        }
+        @keyframes progress {
+            from { width: 0%; }
+            to { width: 100%; }
+        }
+
+        .lang-btn.active {
+            background: var(--emerald);
+            color: #000;
+        }
+
+        /* Overlay to trigger speech if blocked */
+        #speech-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(11, 20, 30, 0.95);
+            z-index: 9999;
+            display: flex;
+            flex-col;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(20px);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Nav -->
+    <nav class="flex justify-between items-center px-8 py-5 border-b border-white/5">
+        <a href="/" class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-xl bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/30">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            </div>
+            <span class="text-sm font-black tracking-tight uppercase">FarmWise <span class="text-emerald-400 font-light lowercase">ai</span></span>
+        </a>
+
+        <div class="flex items-center gap-4">
+            <div class="flex gap-1 glass p-1">
+                <button onclick="setLang('en')" id="lang-en" class="lang-btn active text-[10px] font-black px-4 py-2 rounded-xl transition-all">EN</button>
+                <button onclick="setLang('hi')" id="lang-hi" class="lang-btn text-[10px] font-black px-4 py-2 rounded-xl transition-all text-gray-500">HI</button>
+                <button onclick="setLang('mr')" id="lang-mr" class="lang-btn text-[10px] font-black px-4 py-2 rounded-xl transition-all text-gray-500">MR</button>
+                <button onclick="setLang('kn')" id="lang-kn" class="lang-btn text-[10px] font-black px-4 py-2 rounded-xl transition-all text-gray-500">KN</button>
+            </div>
+            <a href="/dashboard/" class="text-[10px] font-black text-gray-500 hover:text-white uppercase tracking-widest transition-all">← Dashboard</a>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-6 py-12 grid lg:grid-cols-5 gap-10">
+        <!-- Left Panel -->
+        <div class="lg:col-span-3 space-y-8" id="panel-left">
+            <div>
+                <h1 class="text-4xl font-extrabold tracking-tight text-white mb-2" data-i18n="page_title">Crop Health Scanner</h1>
+                <p class="text-gray-400 font-medium" data-i18n="page_subtitle">Upload a clear photo of your crop leaf for instant AI diagnosis.</p>
+            </div>
+
+            <div id="drop-zone" class="glass min-h-[400px] flex flex-col items-center justify-center p-12 text-center relative overflow-hidden"
+                 onclick="document.getElementById('leafInput').click()"
+                 ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)">
+                
+                <form action="{% url 'analyze_crop' %}" method="POST" enctype="multipart/form-data" id="realUploadForm" class="hidden">
+                    {% csrf_token %}
+                    <input type="hidden" name="source" value="web">
+                    <input type="hidden" name="lang" id="langInput" value="en">
+                    <input type="file" name="crop_image" id="leafInput" accept="image/jpeg,image/png,image/webp" onchange="handleFile(event)">
+                </form>
+
+                <div id="idle-state">
+                    <div class="w-24 h-24 rounded-3xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-5xl mb-8 mx-auto shadow-2xl">🍃</div>
+                    <h2 class="text-2xl font-bold text-white mb-4" data-i18n="drop_title">Drop your leaf image here</h2>
+                    <p class="text-gray-500 mb-8 max-w-xs mx-auto" data-i18n="drop_or">Click anywhere in this zone or drag your file to start the diagnostic process.</p>
+                    
+                    <div class="bg-emerald-500 hover:bg-emerald-400 text-black px-10 py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-emerald-500/30 transition-all transform hover:scale-105 active:scale-95 inline-block">
+                        <span data-i18n="btn_upload">📁 SCAN CROP NOW</span>
+                    </div>
+                </div>
+
+                <div id="scan-state" class="hidden absolute inset-0">
+                    <img id="leafPreview" class="w-full h-full object-cover opacity-40">
+                    <div class="scanner-line"></div>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center gap-6">
+                        <div class="glass px-8 py-4 border border-emerald-500/30">
+                            <p class="text-emerald-400 font-black text-xs uppercase tracking-[0.4em] animate-pulse" data-i18n="scanning">🔬 Analysing Biometrics...</p>
+                        </div>
+                        <div class="w-64 bg-white/10 h-2 rounded-full overflow-hidden">
+                            <div id="progress-bar" class="bg-emerald-500 h-full rounded-full"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass p-8" id="tips-card">
+                <h3 class="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-6" data-i18n="instructions_title">Diagnostic Protocol</h3>
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div class="flex gap-4"><span class="text-emerald-500 font-bold">01</span><p class="text-sm text-gray-400" data-i18n="tip1">Ensure the leaf is in clear focus and well-lit.</p></div>
+                    <div class="flex gap-4"><span class="text-emerald-500 font-bold">02</span><p class="text-sm text-gray-400" data-i18n="tip2">Include areas where symptoms are visible.</p></div>
+                    <div class="flex gap-4"><span class="text-emerald-500 font-bold">03</span><p class="text-sm text-gray-400" data-i18n="tip3">Avoid background clutter or multiple plants.</p></div>
+                    <div class="flex gap-4"><span class="text-emerald-500 font-bold">04</span><p class="text-sm text-gray-400" data-i18n="tip4">AI analyzes global disease pattern signatures.</p></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel -->
+        <div class="lg:col-span-2 space-y-8" id="panel-right">
+            <div class="glass p-8">
+                <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-6" data-i18n="status_label">System Engine</p>
+                <div id="statusText" class="mb-6">
+                    <p class="text-xl font-bold text-white mb-1" data-i18n="status_idle">Ready for Input</p>
+                    <p class="text-xs text-gray-500 font-medium" data-i18n="status_waiting">Awaiting leaf sample upload...</p>
+                </div>
+                <div class="flex items-center gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
+                    <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span class="text-[10px] font-black text-emerald-400 uppercase tracking-widest">Global Link Active</span>
+                </div>
+
+                <!-- AI Assistant Toggle Button -->
+                <button onclick="toggleAI()" id="ai-btn" class="flex items-center gap-3 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-4 py-3 rounded-xl transition-all group w-full mt-4">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-110 transition-transform">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                    </div>
+                    <div class="text-left">
+                        <p class="text-[10px] font-black text-white uppercase tracking-widest" id="ai-btn-text">Activate AI Assistant</p>
+                        <p class="text-[8px] text-emerald-400/60 font-bold uppercase" id="ai-btn-subtext">Voice Guidance Ready</p>
+                    </div>
+                </button>
+            </div>
+
+            <div class="glass p-8">
+                <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-6" data-i18n="supported_crops">Neural Library</p>
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-white/5 p-4 rounded-2xl text-center"><span class="text-2xl">🍅</span><p class="text-[9px] font-bold text-gray-500 mt-2">Tomato</p></div>
+                    <div class="bg-white/5 p-4 rounded-2xl text-center"><span class="text-2xl">🥔</span><p class="text-[9px] font-bold text-gray-500 mt-2">Potato</p></div>
+                    <div class="bg-white/5 p-4 rounded-2xl text-center"><span class="text-2xl">🌽</span><p class="text-[9px] font-bold text-gray-500 mt-2">Corn</p></div>
+                    <div class="bg-white/5 p-4 rounded-2xl text-center"><span class="text-2xl">🍇</span><p class="text-[9px] font-bold text-gray-500 mt-2">Grape</p></div>
+                    <div class="bg-white/5 p-4 rounded-2xl text-center"><span class="text-2xl">🍎</span><p class="text-[9px] font-bold text-gray-500 mt-2">Apple</p></div>
+                    <div class="bg-white/5 p-4 rounded-2xl text-center"><span class="text-2xl">🍚</span><p class="text-[9px] font-bold text-gray-500 mt-2">Rice</p></div>
+                </div>
+            </div>
+
+            <div class="bg-amber-500/5 border border-amber-500/20 p-8 rounded-[2rem]">
+                <div class="flex gap-4">
+                    <span class="text-2xl">⚠️</span>
+                    <div>
+                        <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest mb-2" data-i18n="disclaimer_title">Caution</p>
+                        <p class="text-xs text-amber-200/50 leading-relaxed" data-i18n="disclaimer_text">AI reports are diagnostic aids and should be verified with field experts.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    const LANG = {
+        en: {
+            page_title: "Crop Health Scanner",
+            page_subtitle: "Upload a clear photo of your crop leaf for instant AI diagnosis.",
+            drop_title: "Drop your leaf image here",
+            drop_or: "Click anywhere in this zone or drag your file to start the diagnostic process.",
+            btn_upload: "📁 SCAN CROP NOW",
+            instructions_title: "Diagnostic Protocol",
+            tip1: "Ensure the leaf is in clear focus and well-lit.",
+            tip2: "Include areas where symptoms are visible.",
+            tip3: "Avoid background clutter or multiple plants.",
+            tip4: "AI analyzes global disease pattern signatures.",
+            status_label: "System Engine",
+            status_idle: "Ready for Input",
+            status_waiting: "Awaiting leaf sample upload...",
+            supported_crops: "Neural Library",
+            disclaimer_title: "Caution",
+            disclaimer_text: "AI reports are diagnostic aids and should be verified with field experts before taking large-scale action.",
+            scanning: "🔬 Analysing Biometrics...",
+            status_received: "Sample Received",
+            status_processing: "Cross-referencing database...",
+            voice_welcome: "Welcome to the AI Diagnostic Lab. I am your female AI assistant. Please upload or drop a photo of your crop leaf to begin analysis.",
+            voice_received: "Sample received. Analyzing biometrics. Please wait."
+        },
+        hi: {
+            page_title: "फसल स्वास्थ्य स्कैनर",
+            page_subtitle: "त्वरित AI निदान के लिए फसल की पत्ती की स्पष्ट फोटो अपलोड करें।",
+            drop_title: "पत्ती की छवि यहाँ छोड़ें",
+            drop_or: "निदान प्रक्रिया शुरू करने के लिए यहाँ क्लिक करें या फ़ाइल खींचें।",
+            btn_upload: "📁 अभी स्कैन करें",
+            instructions_title: "निदान प्रोटोकॉल",
+            tip1: "सुनिश्चित करें कि पत्ती साफ़ और अच्छी रोशनी में है।",
+            tip2: "उन क्षेत्रों को शामिल करें जहाँ लक्षण दिखाई दे रहे हैं।",
+            tip3: "बैकग्राउंड की भीड़ या कई पौधों से बचें।",
+            tip4: "AI वैश्विक रोग पैटर्न हस्ताक्षरों का विश्लेषण करता है।",
+            status_label: "सिस्टम इंजन",
+            status_idle: "इनपुट के लिए तैयार",
+            status_waiting: "पत्ती के नमूने की प्रतीक्षा है...",
+            supported_crops: "न्यूरल लाइब्रेरी",
+            disclaimer_title: "सावधानी",
+            disclaimer_text: "AI रिपोर्ट केवल सहायता के लिए हैं। बड़े पैमाने पर कदम उठाने से पहले विशेषज्ञों से सलाह लें।",
+            scanning: "🔬 बायोमेट्रिक्स विश्लेषण...",
+            status_received: "नमूना प्राप्त हुआ",
+            status_processing: "डेटाबेस से मिलान हो रहा है...",
+            voice_welcome: "एआई डायग्नोस्टिक लैब में आपका स्वागत है। मैं आपकी एआई सहायक हूँ। विश्लेषण शुरू करने के लिए कृपया अपनी फसल की पत्ती की फोटो अपलोड करें।",
+            voice_received: "नमूना प्राप्त हुआ। बायोमेट्रिक्स का विश्लेषण किया जा रहा है। कृपया प्रतीक्षा करें।"
+        },
+        mr: {
+            page_title: "पीक आरोग्य स्कॅनर",
+            page_subtitle: "त्वरित AI निदानासाठी पिकाच्या पानाचा स्पष्ट फोटो अपलोड करा.",
+            drop_title: "पानाचा फोटो येथे टाका",
+            drop_or: "प्रक्रिया सुरू करण्यासाठी येथे क्लिक करा किंवा फाईल खेचा.",
+            btn_upload: "📁 आता स्कॅन करा",
+            instructions_title: "निदान प्रोटोकॉल",
+            tip1: "पानाचा फोटो स्पष्ट आणि पुरेशा प्रकाशात असल्याचे सुनिश्चित करा.",
+            tip2: "जिथे लक्षणे दिसत आहेत तो भाग फोटोत घ्या.",
+            tip3: "फोटोंमध्ये इतर कचरा किंवा अनेक झाडे टाळा.",
+            tip4: "AI जागतिक रोग नमुना स्वाक्षರಿचे विश्लेषण करते.",
+            status_label: "सिस्टम इंजिन",
+            status_idle: "इनपुटसाठी तयार",
+            status_waiting: "नमुन्याची वाट पाहत आहे...",
+            supported_crops: "न्यूरल लायಬ್ರರಿ",
+            disclaimer_title: "सावधानता",
+            disclaimer_text: "AI अहवाल केवळ मदतीसाठी आहेत. तज्ञांच्या सल्ल्याशिवाय कोणताही मोठा निर्णय घेऊ नका.",
+            scanning: "🔬 बायोमेट्रिक्स विश्लेषण...",
+            status_received: "नमुना प्राप्त झाला",
+            status_processing: "ಡೇಟಾಬೇಸ್ तपासत आहे...",
+            voice_welcome: "एआय डायग्नोस्टिक लॅबमध्ये आपले स्वागत आहे. मी तुमची एआय सहाय्यक आहे. विश्लेषण सुरू करण्यासाठी कृपया तुमच्या पिकाच्या पानाचा फोटो अपलोड करा.",
+            voice_received: "नमुना प्राप्त झाला. बायोमेट್ರಿಕ್ಸ್चे विश्लेषण केले जात आहे. कृपया प्रतीक्षा करा."
+        },
+        kn: {
+            page_title: "ಬೆಳೆ ಆರೋಗ್ಯ ಸ್ಕ್ಯಾನರ್",
+            page_subtitle: "ತ್ವರಿತ AI ರೋಗನಿರ್ಣಯಕ್ಕಾಗಿ ನಿಮ್ಮ ಬೆಳೆ ಎಲೆಯ ಸ್ಪಷ್ಟ ಫೋಟೋವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
+            drop_title: "ನಿಮ್ಮ ಎಲೆಯ ಚಿತ್ರವನ್ನು ಇಲ್ಲಿಗೆ ತನ್ನಿ",
+            drop_or: "ರೋಗನಿರ್ಣಯ ಪ್ರಕ್ರಿಯೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲು ಇಲ್ಲಿ ಕ್ಲಿಕ್ ಮಾಡಿ ಅಥವಾ ಫೈಲ್ ಅನ್ನು ಎಳೆಯಿರಿ.",
+            btn_upload: "📁 ಈಗ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
+            instructions_title: "ರೋಗನಿರ್ಣಯ ಪ್ರೋಟೋಕಾಲ್",
+            tip1: "ಎಲೆಯು ಸ್ಪಷ್ಟವಾಗಿ ಮತ್ತು ಉತ್ತಮ ಬೆಳಕಿನಲ್ಲಿದೆ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.",
+            tip2: "ರೋಗದ ಲಕ್ಷಣಗಳು ಕಾಣುವ ಭಾಗವನ್ನು ಸೇರಿಸಿ.",
+            tip3: "ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಗೊಂದಲ ಅಥವಾ ಹಲವಾರು ಸಸ್ಯಗಳನ್ನು ತಪ್ಪಿಸಿ.",
+            tip4: "AI ಜಾಗತಿಕ ರೋಗದ ಮಾದರಿಗಳನ್ನು ವಿಶ್ಲೇಷಿಸುತ್ತದೆ.",
+            status_label: "ಸಿಸ್ಟಮ್ ಎಂಜಿನ್",
+            status_idle: "ಇನ್‌ಪುಟ್‌ಗಾಗಿ ಸಿದ್ಧ",
+            status_waiting: "ಎಲೆಯ ಮಾದರಿಯ ಅಪ್‌ಲೋಡ್‌ಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ...",
+            supported_crops: "ನ್ಯೂರಲ್ ಲೈಬ್ರರಿ",
+            disclaimer_title: "ಎಚ್ಚರಿಕೆ",
+            disclaimer_text: "AI ವರದಿಗಳು ಕೇವಲ ನೆರವಿಗಾಗಿವೆ. ಯಾವುದೇ ನಿರ್ಧಾರ ತೆಗೆದುಕೊಳ್ಳುವ ಮೊದಲು ತಜ್ಞರ ಸಲಹೆ ಪಡೆಯಿರಿ.",
+            scanning: "🔬 ಬಯೋಮೆಟ್ರಿಕ್ಸ್ ವಿಶ್ಲೇಷಣೆ...",
+            status_received: "ಮಾದರಿಯನ್ನು ಪಡೆಯಲಾಗಿದೆ",
+            status_processing: "ಡೇಟಾಬೇಸ್ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
+            voice_welcome: "AI ರೋಗನಿರ್ಣಯ ಪ್ರಯೋಗಾಲಯಕ್ಕೆ ಸುಸ್ವಾಗತ. ನಾನು ನಿಮ್ಮ AI ಸಹಾಯಕಿಯಾಗಿ ಇಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿದ್ದೇನೆ. ವಿಶ್ಲೇಷಣೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲು ದಯವಿಟ್ಟು ನಿಮ್ಮ ಬೆಳೆ ಎಲೆಯ ಫೋಟೋವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.",
+            voice_received: "ಮಾದರಿಯನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ಬಯೋಮೆಟ್ರಿಕ್ಸ್ ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ. ದಯವಿಟ್ಟು ಕಾಯಿರಿ."
+        }
+    };
+
+    let currentLang = 'en';
+    let isVoiceEnabled = false;
+
+    function toggleAI() {
+        const btn = document.getElementById('ai-btn');
+        const btnText = document.getElementById('ai-btn-text');
+        const btnSub = document.getElementById('ai-btn-subtext');
+        
+        if (!isVoiceEnabled) {
+            isVoiceEnabled = true;
+            btn.classList.remove('bg-emerald-500/10', 'border-emerald-500/30');
+            btn.classList.add('bg-emerald-500/20', 'border-emerald-500');
+            btnText.innerText = "AI Assistant Active";
+            btnSub.innerText = "Listening for interactions";
+            btnSub.classList.replace('text-emerald-400/60', 'text-emerald-400');
+            speak(LANG[currentLang].voice_welcome);
+        } else {
+            isVoiceEnabled = false;
+            window.speechSynthesis.cancel();
+            btn.classList.remove('bg-emerald-500/20', 'border-emerald-500');
+            btn.classList.add('bg-emerald-500/10', 'border-emerald-500/30');
+            btnText.innerText = "Activate AI Assistant";
+            btnSub.innerText = "Voice Guidance Ready";
+            btnSub.classList.replace('text-emerald-400', 'text-emerald-400/60');
+        }
+    }
+
+    function setLang(lang) {
+        currentLang = lang;
+        document.getElementById('langInput').value = lang;
+        document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('lang-' + lang).classList.add('active');
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (LANG[lang][key]) el.innerHTML = LANG[lang][key];
+        });
+        speak(LANG[lang].voice_welcome);
+    }
+
+    // ── Robust AI Voice Assistant (Female + Multi-Lang) ──────────────────────
+    function speak(text) {
+        if (!isVoiceEnabled || !window.speechSynthesis) return;
+        window.speechSynthesis.cancel();
+        
+        const utterance = new SpeechSynthesisUtterance(text);
+        const langMap = { 'en': 'en-US', 'hi': 'hi-IN', 'mr': 'hi-IN', 'kn': 'kn-IN' };
+        utterance.lang = langMap[currentLang] || 'en-US';
+        
+        // Advanced Voice Selection: Filtering for Female voices
+        const voices = window.speechSynthesis.getVoices();
+        let selectedVoice = null;
+        
+        // Priority 1: Match Locale + Female
+        selectedVoice = voices.find(v => v.lang.startsWith(utterance.lang.split('-')[0]) && 
+                                   (v.name.toLowerCase().includes('female') || 
+                                    v.name.toLowerCase().includes('google') || 
+                                    v.name.toLowerCase().includes('lekha') || 
+                                    v.name.toLowerCase().includes('sangeeta') || 
+                                    v.name.toLowerCase().includes('heera') || 
+                                    v.name.toLowerCase().includes('zira')));
+        
+        // Priority 2: Match Locale
+        if (!selectedVoice) selectedVoice = voices.find(v => v.lang.startsWith(utterance.lang.split('-')[0]));
+        
+        // Priority 3: Fallback
+        if (!selectedVoice) selectedVoice = voices[0];
+        
+        utterance.voice = selectedVoice;
+        utterance.rate = 0.85;
+        utterance.pitch = 1.1; // Slightly higher pitch for female feel
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function handleDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').style.borderColor = '#10b981'; }
+    function handleDragLeave(e) { document.getElementById('drop-zone').style.borderColor = 'rgba(16, 185, 129, 0.2)'; }
+    function handleDrop(e) { e.preventDefault(); const file = e.dataTransfer.files[0]; if (file) processFile(file); }
+    function handleFile(e) { const file = e.target.files[0]; if (file) processFile(file); }
+
+    function processFile(file) {
+        const reader = new FileReader();
+        reader.onload = e => { document.getElementById('leafPreview').src = e.target.result; };
+        reader.readAsDataURL(file);
+        const inputEl = document.getElementById('leafInput');
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        inputEl.files = dt.files;
+        document.getElementById('idle-state').classList.add('hidden');
+        document.getElementById('scan-state').classList.remove('hidden');
+        document.getElementById('progress-bar').classList.add('progress-animate');
+        const t = LANG[currentLang];
+        document.getElementById('statusText').innerHTML = `<p class="text-xl font-bold text-emerald-400 mb-1">${t.status_received}</p><p class="text-xs text-gray-500 font-medium">${t.status_processing}</p>`;
+        speak(t.voice_received);
+        setTimeout(() => { document.getElementById('realUploadForm').submit(); }, 2500);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        gsap.from("#panel-left", { x: -30, opacity: 0, duration: 1, ease: "power3.out" });
+        gsap.from("#panel-right", { x: 30, opacity: 0, duration: 1, ease: "power3.out", delay: 0.2 });
+        
+        VanillaTilt.init(document.querySelector("#drop-zone"), { max: 2, speed: 400 });
+        
+        // Voice init - removed auto-trigger on interaction
+        window.speechSynthesis.onvoiceschanged = () => {
+            window.speechSynthesis.getVoices();
+        };
+    });
+    </script>
+</body>
+</html>

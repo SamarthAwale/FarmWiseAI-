@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FarmWise | Diagnostic Report</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #030712;
+            color: white;
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .text-gradient {
+            background: linear-gradient(to right, #ffffff 30%, #10b981 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- Header Nav -->
+    <nav class="max-w-5xl mx-auto flex justify-between items-center mb-10">
+        <a href="/pathologist/" class="text-gray-500 hover:text-emerald-400 text-xs font-bold uppercase tracking-widest transition-colors">
+            ← New Scan
+        </a>
+        <h1 class="text-sm font-black tracking-[0.3em] text-emerald-500 uppercase">FarmWise Neural Diagnostic Lab</h1>
+        <a href="/dashboard/" class="text-gray-500 hover:text-emerald-400 text-xs font-bold uppercase tracking-widest transition-colors">
+            Dashboard →
+        </a>
+    </nav>
+
+    <div class="max-w-5xl mx-auto">
+
+        <!-- Report Header -->
+        <div class="border-b border-emerald-500/20 pb-6 mb-8 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+            <div>
+                <p class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1">Crop Identified</p>
+                <h2 class="text-3xl font-black text-white">{{ report.crop|default:"Unidentified Plant" }}</h2>
+                <span class="mt-2 inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest
+                    {% if report.condition == 'Healthy' %}
+                        bg-emerald-500/20 text-emerald-400 border border-emerald-500/30
+                    {% else %}
+                        bg-red-500/20 text-red-400 border border-red-500/30
+                    {% endif %}">
+                    ● {{ report.condition|default:"Unknown" }}
+                </span>
+            </div>
+            <div class="md:text-right w-full md:w-auto">
+                <p class="text-slate-500 text-xs uppercase font-bold">System Accuracy</p>
+                <p class="text-4xl font-black text-emerald-400">{{ confidence }}%</p>
+                <p class="text-[10px] text-gray-600 mt-1">FarmWise Neural Net v3.0</p>
+            </div>
+        </div>
+
+        <div class="grid lg:grid-cols-3 gap-8">
+
+            <!-- Left: Scanned Image -->
+            <div class="lg:col-span-1">
+                <div class="rounded-3xl border border-white/10 overflow-hidden bg-white/5 sticky top-8">
+                    <img src="{{ image_url }}" class="w-full h-64 object-cover opacity-80" alt="Scanned Leaf">
+                    <div class="p-4 text-center bg-emerald-500/10">
+                        <span class="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Uploaded Sample</span>
+                    </div>
+                    <!-- Symptoms -->
+                    <div class="p-5 border-t border-white/5">
+                        <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Observed Symptoms</p>
+                        <p class="text-sm text-gray-300 leading-relaxed">{{ report.symptoms }}</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Detailed Report -->
+            <div class="lg:col-span-2 space-y-5">
+
+                <!-- Core Diagnosis -->
+                <div class="p-8 rounded-[2rem] bg-white/5 border border-white/10">
+                    <h3 class="text-emerald-400 font-bold uppercase text-xs tracking-widest mb-3">Core Diagnosis</h3>
+                    <p class="text-2xl font-bold mb-2">{{ report.disease }}</p>
+                    <p class="text-slate-400 leading-relaxed">{{ report.cause }}</p>
+                    {% if report.risk %}
+                    <span class="mt-3 inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest
+                        {% if report.risk == 'Low' %}bg-emerald-500/20 text-emerald-400 border border-emerald-500/30
+                        {% elif report.risk == 'Medium' %}bg-yellow-500/20 text-yellow-400 border border-yellow-500/30
+                        {% elif report.risk == 'High' %}bg-orange-500/20 text-orange-400 border border-orange-500/30
+                        {% elif report.risk == 'Severe' %}bg-red-500/20 text-red-400 border border-red-500/30
+                        {% else %}bg-gray-500/20 text-gray-400 border border-gray-500/30{% endif %}">
+                        Risk Level: {{ report.risk }}
+                    </span>
+                    {% endif %}
+                </div>
+
+                <!-- Treatment Section -->
+                <div class="grid md:grid-cols-2 gap-5">
+                    <div class="p-6 rounded-3xl bg-blue-500/10 border border-blue-500/20">
+                        <h4 class="text-blue-400 font-bold text-sm mb-3">💊 Chemical Treatment</h4>
+                        <p class="text-sm text-slate-300 leading-relaxed">{{ report.chemical }}</p>
+                    </div>
+                    <div class="p-6 rounded-3xl bg-emerald-500/10 border border-emerald-500/20">
+                        <h4 class="text-emerald-400 font-bold text-sm mb-3">🌿 Organic Treatment</h4>
+                        <p class="text-sm text-slate-300 leading-relaxed">{{ report.organic }}</p>
+                    </div>
+                </div>
+
+                <!-- Fertilizer & Pesticide -->
+                <div class="grid md:grid-cols-2 gap-5">
+                    <div class="p-6 rounded-3xl bg-purple-500/10 border border-purple-500/20">
+                        <h4 class="text-purple-400 font-bold text-sm mb-3">🧪 Fertilizer Rec.</h4>
+                        <p class="text-sm text-slate-300 leading-relaxed">{{ report.fertilizer }}</p>
+                    </div>
+                    <div class="p-6 rounded-3xl bg-red-500/10 border border-red-500/20">
+                        <h4 class="text-red-400 font-bold text-sm mb-3">🦟 Pesticide Rec.</h4>
+                        <p class="text-sm text-slate-300 leading-relaxed">{{ report.pesticide }}</p>
+                    </div>
+                </div>
+
+                <!-- Prevention & Tip -->
+                <div class="p-6 rounded-3xl bg-amber-500/5 border border-amber-500/20">
+                    <h4 class="text-amber-400 font-bold text-sm mb-3">🛡️ Prevention Strategy</h4>
+                    <p class="text-sm text-slate-300 leading-relaxed">{{ report.prevention }}</p>
+                    <div class="mt-4 pt-4 border-t border-white/5">
+                        <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">Expert Tip</p>
+                        <p class="text-sm italic text-emerald-200">"{{ report.tip|default:'Monitor your crop closely for any changes.' }}"</p>
+                    </div>
+                </div>
+
+                <!-- AI Disclaimer -->
+                <div class="p-6 rounded-3xl bg-gray-900 border border-white/5">
+                    <p class="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">AI Disclaimer</p>
+                    <p class="text-[11px] text-gray-400 leading-relaxed italic">
+                        The information provided above is generated by an artificial intelligence model and is intended for informational purposes only. It does not constitute professional agricultural or horticultural advice. Always consult with a qualified specialist before applying any chemicals, fertilizers, or pest control measures. Use at your own risk.
+                    </p>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Footer Action -->
+        <div class="mt-12 text-center border-t border-white/5 pt-10 flex flex-col md:flex-row justify-center gap-4">
+            <button onclick="window.print()" class="inline-block text-[10px] font-black tracking-widest uppercase py-4 px-10 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all">
+                Print Report
+            </button>
+            <a href="/pathologist/" 
+               class="inline-block text-[10px] font-black tracking-widest uppercase py-4 px-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black transition-all hover:scale-105 shadow-lg shadow-emerald-500/20">
+                Run Another Scan
+            </a>
+        </div>
+
+    </div>
+</body>
+</html>
